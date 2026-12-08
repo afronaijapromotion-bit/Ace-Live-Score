@@ -17,7 +17,7 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Extract Android source code
+      - name: Extract source code
         run: |
           mkdir -p source
           unzip -o Ace-Live-Score-Complete-Source-v1.zip -d source
@@ -29,9 +29,13 @@ jobs:
           java-version: "17"
 
       - name: Locate Android SDK
+        shell: bash
         run: |
-          SDK="$ANDROID_HOME"
-          SDKMANAGER=$(find "$SDK/cmdline-tools" -name sdkmanager -type f -print -quit)
+          set -e
+          SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          SDKMANAGER=$(find "$SDK/cmdline-tools" -type f -name sdkmanager -print -quit)
+          test -n "$SDKMANAGER"
+          echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
           echo "SDKMANAGER=$SDKMANAGER" >> "$GITHUB_ENV"
           echo "$(dirname "$SDKMANAGER")" >> "$GITHUB_PATH"
 
@@ -45,6 +49,39 @@ jobs:
         with:
           gradle-version: "8.9"
 
+      - name: Fix Java and Kotlin versions
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+
+          p = Path("source/app/build.gradle.kts")
+          s = p.read_text()
+
+          old = "    buildFeatures { compose = true }"
+
+          new = """
+              buildFeatures {
+                  compose = true
+              }
+
+              compileOptions {
+                  sourceCompatibility = JavaVersion.VERSION_17
+                  targetCompatibility = JavaVersion.VERSION_17
+              }
+
+              kotlinOptions {
+                  jvmTarget = "17"
+              }
+          """
+
+          if old not in s:
+              raise SystemExit("Could not find expected buildFeatures block")
+
+          p.write_text(s.replace(old, new, 1))
+          print("Java and Kotlin targets set to 17")
+          PY
+
       - name: Build APK
         run: |
           gradle --no-daemon -p source :app:assembleDebug
@@ -56,3 +93,4 @@ jobs:
           path: source/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14
+          
