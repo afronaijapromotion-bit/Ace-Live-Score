@@ -9,24 +9,37 @@ on:
 jobs:
   android:
     runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
 
-      - uses: actions/setup-java@v4
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Extract Android source ZIP
+        run: |
+          rm -rf source
+          mkdir -p source
+          unzip -o Ace-Live-Score-Source-Code-Only.zip -d source
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "17"
 
-      - uses: android-actions/setup-android@v3
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
 
-      - name: Install Android SDK
-        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+      - name: Install Android SDK packages
+        run: |
+          sdkmanager "platforms;android-35" "build-tools;35.0.0"
 
-      - uses: gradle/actions/setup-gradle@v4
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.9"
 
-      - name: Configure Supabase
+      - name: Configure Supabase credentials
+        working-directory: source
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
@@ -34,11 +47,12 @@ jobs:
           echo "SUPABASE_URL=$SUPABASE_URL" >> gradle.properties
           echo "SUPABASE_ANON_KEY=$SUPABASE_ANON_KEY" >> gradle.properties
 
-      - name: Build APK
+      - name: Build Android APK
+        working-directory: source
         run: gradle --no-daemon assembleDebug
 
-      - uses: actions/upload-artifact@v4
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
         with:
-          name: ace-live-score-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
-          
+          name: Ace-Live-Score-APK
+          path: source/app/build/outputs/apk/debug/app-debug.apk
